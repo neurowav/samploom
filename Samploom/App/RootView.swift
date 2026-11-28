@@ -6,6 +6,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: ImportViewModel = .init()
     @State private var playback: PlaybackController = .init()
+    @State private var isPreparingShare: Bool = false
+    @State private var shareFile: ShareFile?
 
     var body: some View {
         ZStack {
@@ -44,10 +46,16 @@ struct RootView: View {
                 playback.stop()
             }
         }
-        .alert("Import failed", isPresented: isShowingError) {
+        .alert("Something went wrong", isPresented: isShowingError) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
+        }
+        .sheet(item: $shareFile) { file in
+            ShareSheet(url: file.url) {
+                PassFileWriter.remove(file.url)
+                shareFile = nil
+            }
         }
     }
 
@@ -216,8 +224,47 @@ struct RootView: View {
             Text(tempoSourceText)
                 .font(Typography.caption)
                 .foregroundStyle(.textSecondary)
+
+            if viewModel.canShare {
+                Divider()
+                    .background(.hairline)
+
+                exportSection
+            }
         }
         .surface()
+    }
+
+    private var exportSection: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.small) {
+            Text("Export")
+                .font(Typography.title)
+                .foregroundStyle(.textPrimary)
+
+            Text("WAV · 24-bit · \(sampleRateText) · \(viewModel.lengthBars) bars")
+                .font(Typography.caption)
+                .foregroundStyle(.textSecondary)
+
+            Button(isPreparingShare ? "Preparing…" : "Share WAV") {
+                share()
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .disabled(isPreparingShare)
+        }
+    }
+
+    /// Stops the pass first: the share sheet is the new focus, and audio
+    /// continuing underneath it is confusing.
+    private func share() {
+        playback.stop()
+        isPreparingShare = true
+        Task {
+            let url: URL? = await viewModel.prepareShareFile()
+            isPreparingShare = false
+            if let url {
+                shareFile = .init(url: url)
+            }
+        }
     }
 
     /// Editor for the generated loop: a long press on a slot opens its menu.
@@ -381,6 +428,11 @@ struct RootView: View {
 
     private var fadeText: String {
         "\(Int((SliceRenderer.defaultFadeDuration * 1_000).rounded())) ms"
+    }
+
+    private var sampleRateText: String {
+        guard let sampleRate: Double = viewModel.decoded?.sampleRate, sampleRate > 0 else { return "—" }
+        return "\(Int((sampleRate / 1_000).rounded())) kHz"
     }
 
     private var offsetText: String {

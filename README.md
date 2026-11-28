@@ -36,7 +36,12 @@ offset or a new file — and kept when only the pass length changes. Playback
 joins the slices with those
 fades as crossfades, so repeats have neither a gap nor a click at the join, and
 schedules the whole pass before the first sample is heard. A pass plays once,
-highlights the slice being heard on the waveform and shows the position.
+highlights the slice being heard on the waveform and shows the position. The
+Export section under the grid shares the same pass as a 24-bit WAV. Playback
+stops first, the file is rendered off the main actor and the system share sheet
+is presented; the file is removed once the sheet closes and left-over exports
+are cleared on the next share. The file name carries the tempo and length
+(`samploom_174BPM_16bars.wav`), so a shared pass imports back with the right BPM.
 
 ## Signing
 

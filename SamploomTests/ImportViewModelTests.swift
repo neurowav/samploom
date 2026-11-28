@@ -249,6 +249,30 @@ struct ImportViewModelTests {
         #expect(harness.model.sliceTransforms[0].isReversed == false)
     }
 
+    @Test("Sharing writes the current pass under a name that carries the tempo")
+    func preparesShareFile() async throws {
+        let harness: Harness = .init(
+            info: SampleFixture.info(tempo: try .init(beatsPerMinute: 120)),
+            decoded: SampleFixture.decoded(duration: 8)
+        )
+        defer { harness.cleanUp() }
+        let source: URL = try harness.makeFile(named: "loop.wav", data: Data("RIFF".utf8))
+        await harness.model.importSample(from: source)
+        let url: URL = try #require(await harness.model.prepareShareFile())
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(harness.model.shareFileName == "samploom_120BPM_8bars.wav")
+        #expect(url.lastPathComponent == harness.model.shareFileName)
+        #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+    }
+
+    @Test("Nothing is shared without a plan")
+    func noShareWithoutPlan() async {
+        let harness: Harness = .init(decoded: SampleFixture.silent(duration: 4))
+        defer { harness.cleanUp() }
+        #expect(harness.model.canShare == false)
+        #expect(await harness.model.prepareShareFile() == nil)
+    }
+
     @Test("A silent sample gives an empty plan instead of empty slices")
     func silentSampleHasNoPlan() async throws {
         let harness: Harness = .init(

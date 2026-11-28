@@ -167,6 +167,34 @@ final class ImportViewModel {
         return edited.repeated(to: totalSlices)
     }
 
+    /// Name the shared file carries. The tempo in it is deliberate: the app
+    /// reads BPM back from a file name, so an exported pass can be imported
+    /// again without typing the tempo.
+    var shareFileName: String {
+        let beatsPerMinute: Int = Int((grid?.tempo.beatsPerMinute ?? Tempo.assumed.beatsPerMinute).rounded())
+        return "samploom_\(beatsPerMinute)BPM_\(lengthBars)bars.wav"
+    }
+
+    var canShare: Bool {
+        guard let plan else { return false }
+        return plan.isEmpty == false && decoded != nil
+    }
+
+    /// Renders and writes the pass, off the main actor. Returns `nil` when there
+    /// is nothing to export or the file could not be written.
+    func prepareShareFile() async -> URL? {
+        guard let plan, plan.isEmpty == false, let decoded else { return nil }
+        let fileName: String = shareFileName
+        do {
+            return try await Task.detached(priority: .userInitiated) {
+                try PassFileWriter.write(plan: plan, decoded: decoded, fileName: fileName)
+            }.value
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
     func chooseSample() {
         guard content != .importing else { return }
         isImporterPresented = true

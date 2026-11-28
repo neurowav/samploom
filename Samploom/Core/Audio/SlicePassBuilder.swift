@@ -7,6 +7,21 @@ nonisolated struct SlicePass: Sendable {
     /// Contiguous spans of the pass, one per slice. Playing them in order gives
     /// exactly the same signal as the whole pass: the cuts are sample boundaries.
     let segments: [[[Float]]]
+
+    /// The whole pass as one buffer per channel, for writing it to a file.
+    var channels: [[Float]] {
+        guard let first: [[Float]] = segments.first else { return [] }
+        let frameCount: Int = segments.reduce(0) { $0 + ($1.first?.count ?? 0) }
+        let joined: [[Float]] = first.indices.map { channel in
+            var buffer: [Float] = []
+            buffer.reserveCapacity(frameCount)
+            for segment in segments {
+                buffer.append(contentsOf: segment[channel])
+            }
+            return buffer
+        }
+        return joined
+    }
 }
 
 /// Joins slices into one gapless pass.
