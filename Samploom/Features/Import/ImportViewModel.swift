@@ -15,10 +15,25 @@ final class ImportViewModel {
     private(set) var content: Content = .empty
     var isImporterPresented: Bool = false
     var errorMessage: String?
-    var division: GridDivision = .bar
-    var mode: SliceMode = .single
+    var division: GridDivision = .bar {
+        didSet {
+            guard division != oldValue else { return }
+            resetSliceTransforms()
+        }
+    }
+    var mode: SliceMode = .single {
+        didSet {
+            guard mode != oldValue else { return }
+            resetSliceTransforms()
+        }
+    }
     /// Moves the grid origin inside the bar, for samples that do not start on a downbeat.
-    var gridOffset: TimeInterval = 0
+    var gridOffset: TimeInterval = 0 {
+        didSet {
+            guard gridOffset != oldValue else { return }
+            resetSliceTransforms()
+        }
+    }
     /// Slices in the generated loop. The pattern is built once and repeated to
     /// fill the pass, so a liked random pattern keeps coming back.
     static let loopSlices: Int = 4
@@ -37,7 +52,12 @@ final class ImportViewModel {
     private(set) var seed: UInt64 = .random(in: UInt64.min...UInt64.max)
     /// Set when the user types a tempo; cleared on the next import.
     private(set) var manualTempo: Tempo?
-
+    /// Edits per slot of the generated loop. Playback tiles the loop, so an
+    /// edit follows its slot through every repeat of the pass.
+    private(set) var sliceTransforms: [SliceTransform] = Array(
+        repeating: .identity,
+        count: ImportViewModel.loopSlices
+    )
     private let storage: any SampleStoring
     private let inspector: any SampleInspecting
     private let decoder: any SampleDecoding
@@ -83,8 +103,24 @@ final class ImportViewModel {
         set {
             let range: ClosedRange<Double> = Tempo.supportedRange
             let clamped: Double = min(max(newValue, range.lowerBound), range.upperBound)
+            let previous: Double = tempoBPM
             manualTempo = try? .init(beatsPerMinute: clamped)
+            if clamped != previous {
+                resetSliceTransforms()
+            }
         }
+    }
+
+    /// Slots the editor shows: in Single mode one slice repeats, so one cell.
+    var patternSliceCount: Int {
+        mode == .single ? 1 : Self.loopSlices
+    }
+
+    /// Flips one slot of the pattern; the pass repeats it, so every occurrence
+    /// of that slot changes together.
+    func toggleReverse(at slot: Int) {
+        guard sliceTransforms.indices.contains(slot) else { return }
+        sliceTransforms[slot].isReversed.toggle()
     }
 
     /// Offset actually used by the plan: the slider can keep a stale value when
@@ -123,7 +159,12 @@ final class ImportViewModel {
             }
         )
         guard !loop.isEmpty else { return loop }
-        return loop.repeated(to: totalSlices)
+        let edited: SlicePlan = loop.transformed { slot in
+            // Single mode repeats one slice, so its one slot edits all of them.
+            let patternSlot: Int = mode == .single ? 0 : slot % Self.loopSlices
+            return sliceTransforms[patternSlot]
+        }
+        return edited.repeated(to: totalSlices)
     }
 
     func chooseSample() {
@@ -133,6 +174,11 @@ final class ImportViewModel {
 
     func reshuffle() {
         seed = .random(in: UInt64.min...UInt64.max)
+        resetSliceTransforms()
+    }
+
+    private func resetSliceTransforms() {
+        sliceTransforms = Array(repeating: .identity, count: Self.loopSlices)
     }
 
     func handlePickedFile(_ result: Result<URL, Error>) {
@@ -166,6 +212,7 @@ final class ImportViewModel {
             loaded = .init(sample: sample, info: inspected, decoded: decodedSample)
             manualTempo = nil
             gridOffset = 0
+            resetSliceTransforms()
             if let previous {
                 try? await storage.remove(previous)
             }

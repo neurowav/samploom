@@ -124,6 +124,10 @@ struct RootView: View {
                 }
             }
 
+            if let plan: SlicePlan = viewModel.plan, plan.isEmpty == false {
+                sliceEditor
+            }
+
             playbackControls
 
             HStack(alignment: .center) {
@@ -214,6 +218,49 @@ struct RootView: View {
                 .foregroundStyle(.textSecondary)
         }
         .surface()
+    }
+
+    /// Editor for the generated loop: a long press on a slot opens its menu.
+    private var sliceEditor: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xSmall) {
+            HStack(spacing: Metrics.Spacing.small) {
+                ForEach(0..<viewModel.patternSliceCount, id: \.self) { slot in
+                    sliceCell(slot)
+                }
+            }
+
+            Text("Long press a slice to edit it.")
+                .font(Typography.caption)
+                .foregroundStyle(.textSecondary)
+        }
+    }
+
+    private func sliceCell(_ slot: Int) -> some View {
+        let isReversed: Bool = viewModel.sliceTransforms[slot].isReversed
+        return HStack(spacing: Metrics.Spacing.xSmall) {
+            Text("\(slot + 1)")
+                .font(Typography.numeric)
+
+            if isReversed {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(Typography.caption)
+            }
+        }
+        .foregroundStyle(isReversed ? Color.accent : Color.textPrimary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Metrics.Spacing.small)
+        .background(Color.backgroundPrimary, in: .rect(cornerRadius: Metrics.Radius.chip))
+        .overlay {
+            RoundedRectangle(cornerRadius: Metrics.Radius.chip)
+                .strokeBorder(isReversed ? Color.accent : Color.hairline, lineWidth: Metrics.Stroke.hairline)
+        }
+        .contentShape(.rect)
+        .contextMenu {
+            Button(isReversed ? "Undo reverse" : "Reverse") {
+                viewModel.toggleReverse(at: slot)
+            }
+        }
+        .accessibilityLabel(isReversed ? "Slice \(slot + 1), reversed" : "Slice \(slot + 1)")
     }
 
     private func valueRow(title: String, value: String) -> some View {

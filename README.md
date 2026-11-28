@@ -27,7 +27,12 @@ bars — half a square to one square — and the number of slices follows from t
 division. `SliceRenderer` cuts the planned slices
 and bakes 8 ms fades into their edges. Every generated pattern is four slices
 long and repeats to fill the pass, so a random loop keeps coming back; when the
-pass length is not a multiple of four, the last loop is cut short. Playback
+pass length is not a multiple of four, the last loop is cut short. A slice of
+the pattern can be reversed: the frame order is flipped before the fades are
+baked, so the edit keeps the slice length and follows its slot through every
+repeat. The strip under the waveform picks a slot; `Reverse` edits it. Edits
+are dropped when the pattern itself changes — Reshuffle, division, mode, tempo,
+offset or a new file — and kept when only the pass length changes. Playback
 joins the slices with those
 fades as crossfades, so repeats have neither a gap nor a click at the join, and
 schedules the whole pass before the first sample is heard. A pass plays once,

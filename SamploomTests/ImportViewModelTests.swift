@@ -166,6 +166,89 @@ struct ImportViewModelTests {
         #expect(Array(partial[8..<10]) == Array(partial[0..<2]))
     }
 
+    @Test("Reverse affects one slot of the pattern in every repeat")
+    func reverseOneSlot() async throws {
+        let harness: Harness = .init(
+            info: SampleFixture.info(tempo: try .init(beatsPerMinute: 120)),
+            decoded: SampleFixture.decoded(duration: 8)
+        )
+        defer { harness.cleanUp() }
+        let source: URL = try harness.makeFile(named: "loop.wav", data: Data("RIFF".utf8))
+        await harness.model.importSample(from: source)
+        harness.model.mode = .random
+        harness.model.lengthBars = 16
+        harness.model.toggleReverse(at: 1)
+        let plan: SlicePlan = try #require(harness.model.plan)
+        #expect(plan.slices.count == 16)
+        #expect(plan.slices.map(\.transform.isReversed) == (0..<16).map { $0 % 4 == 1 })
+        #expect(harness.model.sliceTransforms[1].isReversed)
+        harness.model.toggleReverse(at: 1)
+        #expect(harness.model.plan?.slices.allSatisfy { $0.transform.isReversed == false } == true)
+    }
+
+    @Test("A longer pass keeps the edits")
+    func passLengthKeepsEdits() async throws {
+        let harness: Harness = .init(
+            info: SampleFixture.info(tempo: try .init(beatsPerMinute: 120)),
+            decoded: SampleFixture.decoded(duration: 8)
+        )
+        defer { harness.cleanUp() }
+        let source: URL = try harness.makeFile(named: "loop.wav", data: Data("RIFF".utf8))
+        await harness.model.importSample(from: source)
+        harness.model.mode = .random
+        harness.model.toggleReverse(at: 2)
+        harness.model.lengthBars = 12
+        let plan: SlicePlan = try #require(harness.model.plan)
+        #expect(plan.slices.count == 12)
+        #expect(plan.slices.map(\.transform.isReversed) == (0..<12).map { $0 % 4 == 2 })
+    }
+
+    @Test("A new pattern drops the edits")
+    func newPatternDropsEdits() async throws {
+        let harness: Harness = .init(
+            info: SampleFixture.info(tempo: try .init(beatsPerMinute: 120)),
+            decoded: SampleFixture.decoded(duration: 8)
+        )
+        defer { harness.cleanUp() }
+        let source: URL = try harness.makeFile(named: "loop.wav", data: Data("RIFF".utf8))
+        await harness.model.importSample(from: source)
+        harness.model.mode = .random
+        harness.model.toggleReverse(at: 0)
+        #expect(harness.model.sliceTransforms[0].isReversed)
+        harness.model.reshuffle()
+        #expect(harness.model.sliceTransforms[0].isReversed == false)
+        harness.model.toggleReverse(at: 0)
+        harness.model.division = .beat
+        #expect(harness.model.sliceTransforms[0].isReversed == false)
+        harness.model.toggleReverse(at: 0)
+        harness.model.tempoBPM = 100
+        #expect(harness.model.sliceTransforms[0].isReversed == false)
+        harness.model.toggleReverse(at: 0)
+        harness.model.gridOffset = 0.25
+        #expect(harness.model.sliceTransforms[0].isReversed == false)
+        harness.model.toggleReverse(at: 0)
+        await harness.model.importSample(from: source)
+        #expect(harness.model.sliceTransforms[0].isReversed == false)
+    }
+
+    @Test("Single mode edits the one slice it repeats")
+    func singleModeEditsOneSlice() async throws {
+        let harness: Harness = .init(
+            info: SampleFixture.info(tempo: try .init(beatsPerMinute: 120)),
+            decoded: SampleFixture.decoded(duration: 8)
+        )
+        defer { harness.cleanUp() }
+        let source: URL = try harness.makeFile(named: "loop.wav", data: Data("RIFF".utf8))
+        await harness.model.importSample(from: source)
+        #expect(harness.model.patternSliceCount == 1)
+        harness.model.toggleReverse(at: 0)
+        let plan: SlicePlan = try #require(harness.model.plan)
+        #expect(plan.slices.allSatisfy { $0.transform.isReversed })
+        harness.model.mode = .random
+        #expect(harness.model.patternSliceCount == 4)
+        #expect(harness.model.sliceTransforms[0].isReversed == false)
+    }
+
     @Test("A silent sample gives an empty plan instead of empty slices")
     func silentSampleHasNoPlan() async throws {
         let harness: Harness = .init(

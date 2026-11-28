@@ -10,6 +10,10 @@ import Foundation
 /// With `wraps` enabled a slice that runs past the end of the sample continues
 /// from its beginning, which is what a loop wants. Otherwise the tail is
 /// zero-padded, so a slice is always exactly as long as the plan says.
+///
+/// Edits are baked in the same pass: a reversed slice has its frames played in
+/// reverse order before the fades are applied, so the result is still exactly
+/// `sliceLength` long and the crossfade between slices does not change.
 public struct SliceRenderer: Sendable {
     public static let defaultFadeDuration: TimeInterval = 0.008
 
@@ -30,8 +34,8 @@ public struct SliceRenderer: Sendable {
         let sliceFrames: Int = max(1, Int((plan.sliceLength * sampleRate).rounded()))
         let fadeFrames: Int = min(Int((fadeDuration * sampleRate).rounded()), sliceFrames / 2)
         let bakedFadeDuration: TimeInterval = Double(fadeFrames) / sampleRate
-        return plan.starts.map { start in
-            let startFrame: Int = max(0, Int((start * sampleRate).rounded()))
+        return plan.slices.map { slice in
+            let startFrame: Int = max(0, Int((slice.start * sampleRate).rounded()))
             let windows: [[Float]] = channels.map { channel in
                 var window: [Float] = Array(repeating: 0, count: sliceFrames)
                 let available: Int = min(sliceFrames, max(0, channel.count - startFrame))
@@ -46,13 +50,16 @@ public struct SliceRenderer: Sendable {
                         filled += wrapFrames
                     }
                 }
+                if slice.transform.isReversed {
+                    window.reverse()
+                }
                 Self.applyFades(&window, fadeFrames: fadeFrames)
                 return window
             }
             return .init(
                 channels: windows,
                 sampleRate: sampleRate,
-                start: start,
+                start: slice.start,
                 fadeDuration: bakedFadeDuration
             )
         }

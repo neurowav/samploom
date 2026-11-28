@@ -67,6 +67,34 @@ struct SliceRendererTests {
         #expect(slice.channels[0][900] == 0.5)
     }
 
+    @Test("A reversed slice plays the same frames backwards")
+    func reversedSlice() {
+        let channel: [Float] = (0..<1_000).map { Float($0) / 1_000 }
+        let plan: SlicePlan = .init(
+            sliceLength: 0.1,
+            slices: [Slice(start: 0.1, transform: .init(isReversed: true))]
+        )
+        let slices: [SliceAudio] = renderer.render(plan: plan, channels: [channel], sampleRate: sampleRate)
+        let slice: SliceAudio = slices[0]
+        #expect(slice.frameCount == 100)
+        #expect(abs(slice.channels[0][50] - channel[149]) < 0.000_001)
+        #expect(slice.channels[0].first == 0)
+        #expect(slice.channels[0].last == 0)
+    }
+
+    @Test("Reversing keeps each channel on its own side")
+    func reversedStereo() {
+        let left: [Float] = (0..<1_000).map { Float($0) / 1_000 }
+        let right: [Float] = (0..<1_000).map { -Float($0) / 1_000 }
+        let plan: SlicePlan = .init(
+            sliceLength: 0.1,
+            slices: [Slice(start: 0.1, transform: .init(isReversed: true))]
+        )
+        let slices: [SliceAudio] = renderer.render(plan: plan, channels: [left, right], sampleRate: sampleRate)
+        #expect(abs(slices[0].channels[0][50] - left[149]) < 0.000_001)
+        #expect(abs(slices[0].channels[1][50] - right[149]) < 0.000_001)
+    }
+
     @Test("Fades are capped at half the slice")
     func fadeCappedOnShortSlices() {
         let channel: [Float] = Array(repeating: 1, count: 1_000)
